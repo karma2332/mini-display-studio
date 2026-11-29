@@ -2,85 +2,265 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101827">
-  <title>Mini Display Studio</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 24px 16px;
-      background: #101827;
-      color: white;
-      font-family: Arial, sans-serif;
-      text-align: center;
-    }
-    h1 { color: #8baaff; }
-    .device {
-      max-width: 300px;
-      margin: 30px auto;
-      padding: 15px;
-      background: #303640;
-      border-radius: 18px;
-    }
-    .screen {
-      background: #080e19;
-      border: 3px solid #536078;
-      padding: 22px 10px;
-      border-radius: 5px;
-      font-family: monospace;
-    }
-    .clock { font-size: 40px; font-weight: bold; }
-    .character { font-size: 55px; margin: 12px; }
-    button {
-      padding: 12px 20px;
-      margin: 5px;
-      border: none;
-      border-radius: 9px;
-      background: #638cff;
-      color: white;
-      font-size: 15px;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f6f8">
+<title>Mini Display Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f8;color:#20232a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.app{max-width:1050px;margin:auto;padding:22px 17px 50px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:27px}
+.brand{font-weight:750;font-size:20px;letter-spacing:-.7px}
+.brand span{color:#5686ee}
+.online{font-size:11px;color:#26966a;background:#e4f5ec;padding:7px 11px;border-radius:20px}
+.intro h1{font-size:30px;letter-spacing:-1.3px;margin:0 0 7px}
+.muted{color:#858b96;font-size:13px}
+.intro{margin-bottom:23px}
+.grid{display:grid;grid-template-columns:1fr;gap:17px}
+.card{background:white;border:1px solid #e9ebef;border-radius:17px;padding:17px;box-shadow:0 3px 15px #18243a06}
+.heading{font-size:15px;font-weight:700;margin-bottom:13px}
+.preview-wrap{background:#f4f6f9;border-radius:14px;padding:20px 12px}
+.device{max-width:340px;margin:auto;background:#dce0e7;padding:11px;border-radius:23px;box-shadow:0 9px 25px #24304a15}
+.screen{background:#111827;color:white;border-radius:9px;aspect-ratio:2/1;display:flex;flex-direction:column;justify-content:space-between;padding:12px;font-family:monospace;overflow:hidden;transition:.2s}
+.screen.light{background:#f5f7fa;color:#172033;border:1px solid #d5dce6}
+.screen.ocean{background:#102d43;color:#e4f5ff}
+.screen.retro{background:#142016;color:#a5f18e}
+.screen-top,.screen-bottom{display:flex;justify-content:space-between;font-size:8px;letter-spacing:1px}
+.screen-middle{text-align:center}
+.clock{font-size:clamp(28px,9vw,39px);font-weight:800;letter-spacing:-2px}
+.date{font-size:9px;margin-top:3px}
+.character{font-size:34px;margin:5px}
+.greeting{font-size:9px}
+.weather{font-size:11px}
+.preview-note{text-align:center;margin-top:12px;font-size:11px;color:#9399a4}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin-bottom:17px;padding-bottom:3px}
+.tab{border:1px solid #e6e8ed;background:white;color:#626a77;padding:9px 14px;border-radius:10px;font-size:12px;white-space:nowrap}
+.tab.active{background:#eaf0ff;border-color:#cbd9ff;color:#3469d8;font-weight:650}
+.label{font-size:12px;font-weight:600;display:block;margin-bottom:8px}
+.field{width:100%;padding:11px 12px;border:1px solid #e2e5eb;border-radius:10px;background:#fafbfc;color:#20232a;font-size:13px}
+.field:focus{outline:2px solid #c7d8ff;border-color:#6793ef}
+.group{margin-bottom:17px}
+.row{display:flex;gap:9px;flex-wrap:wrap}
+.choice{padding:9px 12px;border:1px solid #e5e7ec;border-radius:9px;background:white;font-size:12px}
+.choice.active{background:#eaf0ff;border-color:#9bb8f8;color:#285dc5}
+.character-choice{font-size:22px;min-width:53px}
+.checkrow{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f0f1f3;font-size:13px}
+.checkrow:last-child{border:0}
+input[type=checkbox]{accent-color:#5787ee;width:17px;height:17px}
+input[type=range]{width:100%;accent-color:#5787ee}
+.primary{background:#3978e9;color:white;border:0;border-radius:10px;padding:12px 15px;font-size:13px;font-weight:650}
+.secondary{background:white;border:1px solid #e4e7ec;border-radius:10px;padding:11px 13px;font-size:12px}
+footer{text-align:center;color:#9aa0aa;font-size:11px;margin-top:27px}
+@media(min-width:720px){
+ .app{padding:35px 30px 60px}
+ .grid{grid-template-columns:1.15fr .85fr}
+ .intro h1{font-size:37px}
+}
+</style>
 </head>
 <body>
-  <h1>Mini Display Studio</h1>
-  <p>Your little screen. Your rules.</p>
+<div class="app">
+<header>
+ <div class="brand">mini<span>.</span>display studio</div>
+ <div class="online">● DESIGN MODE</div>
+</header>
 
+<section class="intro">
+ <h1>Your display, your style.</h1>
+ <div class="muted">Create a little screen that feels like yours.</div>
+</section>
+
+<div class="grid">
+<section class="card">
+ <div class="heading">Live preview <span class="muted">· Mini device</span></div>
+ <div class="preview-wrap">
   <div class="device">
-    <div class="screen">
-      <div id="clock" class="clock">00:00</div>
-      <div id="date"></div>
-      <div class="character" id="character">🐈</div>
-      <div id="greeting">HELLO, HUMAN!</div>
+   <div class="screen" id="screen">
+    <div class="screen-top"><span id="screen-city">DHAKA</span><span>● ONLINE</span></div>
+    <div class="screen-middle">
+     <div class="clock" id="clock">00:00</div>
+     <div class="date" id="date"></div>
+     <div class="character" id="character">🐈</div>
+     <div class="greeting" id="greeting">HELLO, HUMAN!</div>
+     <div class="weather" id="weather">☀ 29°C</div>
     </div>
+    <div class="screen-bottom"><span id="screen-name">MY DISPLAY</span><span id="music">MINI OS</span></div>
+   </div>
   </div>
+  <div class="preview-note">Live design preview · Changes update instantly</div>
+ </div>
 
-  <h3>Choose your character</h3>
-  <button onclick="changeCharacter('🐈')">Cat</button>
-  <button onclick="changeCharacter('🤖')">Robot</button>
-  <button onclick="changeCharacter('👾')">Alien</button>
+ <div class="group" style="margin-top:20px">
+  <span class="label">Screen theme</span>
+  <div class="row" id="themes">
+   <button class="choice active" data-theme="dark">Midnight</button>
+   <button class="choice" data-theme="light">Minimal</button>
+   <button class="choice" data-theme="ocean">Ocean</button>
+   <button class="choice" data-theme="retro">Retro</button>
+  </div>
+ </div>
+ <div class="group">
+  <span class="label">Accent colour</span>
+  <div class="row" id="colors">
+   <button class="choice active" data-color="#5787ee">Blue</button>
+   <button class="choice" data-color="#32a987">Green</button>
+   <button class="choice" data-color="#b477d9">Purple</button>
+   <button class="choice" data-color="#e69a53">Orange</button>
+  </div>
+ </div>
+</section>
 
-  <script>
-    function updateClock() {
-      const now = new Date();
-      document.getElementById('clock').textContent =
-        now.toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit'
-        });
+<section class="card">
+ <div class="heading">Customize your device</div>
+ <div class="tabs" id="tabs">
+  <button class="tab active" data-page="character">Character</button>
+  <button class="tab" data-page="widgets">Widgets</button>
+  <button class="tab" data-page="settings">Settings</button>
+ </div>
 
-      document.getElementById('date').textContent =
-        now.toDateString();
-    }
+ <div id="character-panel">
+  <div class="group">
+   <span class="label">Choose a character</span>
+   <div class="row" id="characters">
+    <button class="choice character-choice active" data-char="🐈">🐈</button>
+    <button class="choice character-choice" data-char="🤖">🤖</button>
+    <button class="choice character-choice" data-char="👾">👾</button>
+    <button class="choice character-choice" data-char="👻">👻</button>
+    <button class="choice character-choice" data-char="🐸">🐸</button>
+    <button class="choice character-choice" data-char="🐼">🐼</button>
+   </div>
+  </div>
+  <div class="group">
+   <label class="label" for="greeting-input">Your greeting</label>
+   <input class="field" id="greeting-input" maxlength="25" value="HELLO, HUMAN!">
+  </div>
+  <div class="group">
+   <label class="label" for="image-upload">Upload a character image or GIF</label>
+   <input class="field" id="image-upload" type="file" accept="image/*">
+   <div class="muted" style="margin-top:7px;font-size:11px">Image preview only for now. OLED conversion comes later.</div>
+  </div>
+ </div>
 
-    function changeCharacter(character) {
-      document.getElementById('character').textContent = character;
-    }
+ <div id="widgets-panel" hidden>
+  <div class="group">
+   <span class="label">Visible widgets</span>
+   <label class="checkrow">Digital clock <input type="checkbox" id="show-clock" checked></label>
+   <label class="checkrow">Date <input type="checkbox" id="show-date" checked></label>
+   <label class="checkrow">Weather <input type="checkbox" id="show-weather" checked></label>
+   <label class="checkrow">Character <input type="checkbox" id="show-character" checked></label>
+   <label class="checkrow">Music information <input type="checkbox" id="show-music"></label>
+  </div>
+  <div class="group">
+   <label class="label" for="city">Weather location</label>
+   <input class="field" id="city" value="Dhaka">
+  </div>
+  <div class="group">
+   <label class="label" for="temp">Weather preview</label>
+   <input class="field" id="temp" value="29°C">
+  </div>
+  <div class="group">
+   <label class="label" for="song">Song title</label>
+   <input class="field" id="song" value="Midnight City">
+  </div>
+ </div>
 
-    updateClock();
-    setInterval(updateClock, 1000);
-  </script>
+ <div id="settings-panel" hidden>
+  <div class="group">
+   <label class="label" for="device-name">Device name</label>
+   <input class="field" id="device-name" value="MY DISPLAY">
+  </div>
+  <div class="group">
+   <label class="label" for="brightness">Preview brightness</label>
+   <input type="range" id="brightness" min="20" max="100" value="100">
+  </div>
+  <div class="group">
+   <span class="label">Clock format</span>
+   <div class="row">
+    <button class="choice active" id="format12">12 hour</button>
+    <button class="choice" id="format24">24 hour</button>
+   </div>
+  </div>
+  <div class="group">
+   <span class="label">Display size preview</span>
+   <select class="field" id="resolution">
+    <option value="128x64">128 × 64 OLED</option>
+    <option value="240x280">240 × 280 TFT</option>
+   </select>
+  </div>
+ </div>
+
+ <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:18px">
+  <button class="primary" id="save">Save design</button>
+  <button class="secondary" id="export">Export settings</button>
+  <button class="secondary" id="reset">Reset</button>
+ </div>
+ <div id="status" class="muted" style="margin-top:12px;font-size:11px">Your design is ready.</div>
+</section>
+</div>
+
+<footer>MINI DISPLAY STUDIO · YOUR PERSONAL DEVICE DESIGNER</footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const defaults={theme:'dark',color:'#5787ee',character:'🐈',greeting:'HELLO, HUMAN!',page:'character',clock:true,date:true,weather:true,characterOn:true,music:false,city:'Dhaka',temp:'29°C',song:'Midnight City',name:'MY DISPLAY',brightness:100,format:12,resolution:'128x64'};
+let s={...defaults},imageURL=null;
+function status(t){$('status').textContent=t}
+function render(){
+ $('screen').className='screen '+s.theme;
+ $('screen').style.filter=`brightness(${.6+s.brightness/250})`;
+ $('screen').style.aspectRatio=s.resolution==='128x64'?'2/1':'240/280';
+ $('clock').style.display=s.clock?'block':'none';
+ $('date').style.display=s.date?'block':'none';
+ $('character').style.display=s.characterOn?'block':'none';
+ $('weather').style.display=s.weather?'block':'none';
+ $('music').textContent=s.music?'♫ MUSIC':'MINI OS';
+ $('music').style.display=s.music?'block':'none';
+ $('screen-city').textContent=s.city.toUpperCase().slice(0,14);
+ $('screen-name').textContent=s.name.toUpperCase().slice(0,18);
+ $('greeting').textContent=s.greeting;
+ $('character').textContent=s.character;
+ if(imageURL){$('character').innerHTML='';const img=document.createElement('img');img.src=imageURL;img.style.cssText='max-height:38px;max-width:65px;object-fit:contain';$('character').appendChild(img);$('character').style.display='block'}
+ $('weather').textContent='☀ '+s.temp;
+ $('clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:s.format===12});
+ $('date').textContent=new Date().toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
+ $('greeting-input').value=s.greeting;
+ $('city').value=s.city;$('temp').value=s.temp;$('song').value=s.song;$('device-name').value=s.name;
+ $('brightness').value=s.brightness;$('resolution').value=s.resolution;
+ ['clock','date','weather','character','music'].forEach(k=>$( 'show-'+k).checked=s[k==='character'?'characterOn':k]);
+ document.querySelectorAll('[data-theme]').forEach(b=>b.classList.toggle('active',b.dataset.theme===s.theme));
+ document.querySelectorAll('[data-color]').forEach(b=>b.classList.toggle('active',b.dataset.color===s.color));
+ document.querySelectorAll('[data-char]').forEach(b=>b.classList.toggle('active',b.dataset.char===s.character));
+ document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===s.page));
+ $('character-panel').hidden=s.page!=='character';
+ $('widgets-panel').hidden=s.page!=='widgets';
+ $('settings-panel').hidden=s.page!=='settings';
+ document.documentElement.style.setProperty('--accent',s.color);
+}
+function save(){try{localStorage.setItem('miniDisplayStudio',JSON.stringify(s));status('Design saved on this device.')}catch(e){status('Unable to save settings on this browser.')}}
+document.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{s.theme=b.dataset.theme;render()});
+document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{s.color=b.dataset.color;render()});
+document.querySelectorAll('[data-char]').forEach(b=>b.onclick=()=>{s.character=b.dataset.char;imageURL=null;render()});
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{s.page=b.dataset.page;render()});
+$('greeting-input').oninput=e=>{s.greeting=e.target.value;$('greeting').textContent=s.greeting};
+['clock','date','weather','character','music'].forEach(k=>$('show-'+k).onchange=e=>{s[k==='character'?'characterOn':k]=e.target.checked;render()});
+$('city').oninput=e=>{s.city=e.target.value;render()};
+$('temp').oninput=e=>{s.temp=e.target.value;render()};
+$('song').oninput=e=>{s.song=e.target.value;status('Song title updated in settings.')};
+$('device-name').oninput=e=>{s.name=e.target.value;render()};
+$('brightness').oninput=e=>{s.brightness=+e.target.value;render()};
+$('resolution').onchange=e=>{s.resolution=e.target.value;render()};
+$('format12').onclick=()=>{s.format=12;render()};
+$('format24').onclick=()=>{s.format=24;render()};
+$('save').onclick=save;
+$('reset').onclick=()=>{s={...defaults};imageURL=null;save();render();status('Design reset.')};
+$('export').onclick=()=>{const blob=new Blob([JSON.stringify(s,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='mini-display-settings.json';a.click();URL.revokeObjectURL(url);status('Settings exported.')};
+$('image-upload').onchange=e=>{const f=e.target.files[0];if(!f)return;if(imageURL)URL.revokeObjectURL(imageURL);imageURL=URL.createObjectURL(f);render();status('Image loaded into preview. It is not included in the settings export.')};
+try{const old=JSON.parse(localStorage.getItem('miniDisplayStudio'));if(old)s={...defaults,...old}}catch(e){}
+render();setInterval(()=>{ $('clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:s.format===12})},1000);
+</script>
 </body>
 </html>
