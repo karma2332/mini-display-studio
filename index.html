@@ -1,266 +1,1626 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f5f6f8">
-<title>Mini Display Studio</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#f5f6f8;color:#20232a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-button,input,select{font:inherit}
-button{cursor:pointer}
-.app{max-width:1050px;margin:auto;padding:22px 17px 50px}
-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:27px}
-.brand{font-weight:750;font-size:20px;letter-spacing:-.7px}
-.brand span{color:#5686ee}
-.online{font-size:11px;color:#26966a;background:#e4f5ec;padding:7px 11px;border-radius:20px}
-.intro h1{font-size:30px;letter-spacing:-1.3px;margin:0 0 7px}
-.muted{color:#858b96;font-size:13px}
-.intro{margin-bottom:23px}
-.grid{display:grid;grid-template-columns:1fr;gap:17px}
-.card{background:white;border:1px solid #e9ebef;border-radius:17px;padding:17px;box-shadow:0 3px 15px #18243a06}
-.heading{font-size:15px;font-weight:700;margin-bottom:13px}
-.preview-wrap{background:#f4f6f9;border-radius:14px;padding:20px 12px}
-.device{max-width:340px;margin:auto;background:#dce0e7;padding:11px;border-radius:23px;box-shadow:0 9px 25px #24304a15}
-.screen{background:#111827;color:white;border-radius:9px;aspect-ratio:2/1;display:flex;flex-direction:column;justify-content:space-between;padding:12px;font-family:monospace;overflow:hidden;transition:.2s}
-.screen.light{background:#f5f7fa;color:#172033;border:1px solid #d5dce6}
-.screen.ocean{background:#102d43;color:#e4f5ff}
-.screen.retro{background:#142016;color:#a5f18e}
-.screen-top,.screen-bottom{display:flex;justify-content:space-between;font-size:8px;letter-spacing:1px}
-.screen-middle{text-align:center}
-.clock{font-size:clamp(28px,9vw,39px);font-weight:800;letter-spacing:-2px}
-.date{font-size:9px;margin-top:3px}
-.character{font-size:34px;margin:5px}
-.greeting{font-size:9px}
-.weather{font-size:11px}
-.preview-note{text-align:center;margin-top:12px;font-size:11px;color:#9399a4}
-.tabs{display:flex;gap:8px;overflow-x:auto;margin-bottom:17px;padding-bottom:3px}
-.tab{border:1px solid #e6e8ed;background:white;color:#626a77;padding:9px 14px;border-radius:10px;font-size:12px;white-space:nowrap}
-.tab.active{background:#eaf0ff;border-color:#cbd9ff;color:#3469d8;font-weight:650}
-.label{font-size:12px;font-weight:600;display:block;margin-bottom:8px}
-.field{width:100%;padding:11px 12px;border:1px solid #e2e5eb;border-radius:10px;background:#fafbfc;color:#20232a;font-size:13px}
-.field:focus{outline:2px solid #c7d8ff;border-color:#6793ef}
-.group{margin-bottom:17px}
-.row{display:flex;gap:9px;flex-wrap:wrap}
-.choice{padding:9px 12px;border:1px solid #e5e7ec;border-radius:9px;background:white;font-size:12px}
-.choice.active{background:#eaf0ff;border-color:#9bb8f8;color:#285dc5}
-.character-choice{font-size:22px;min-width:53px}
-.checkrow{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f0f1f3;font-size:13px}
-.checkrow:last-child{border:0}
-input[type=checkbox]{accent-color:#5787ee;width:17px;height:17px}
-input[type=range]{width:100%;accent-color:#5787ee}
-.primary{background:#3978e9;color:white;border:0;border-radius:10px;padding:12px 15px;font-size:13px;font-weight:650}
-.secondary{background:white;border:1px solid #e4e7ec;border-radius:10px;padding:11px 13px;font-size:12px}
-footer{text-align:center;color:#9aa0aa;font-size:11px;margin-top:27px}
-@media(min-width:720px){
- .app{padding:35px 30px 60px}
- .grid{grid-template-columns:1.15fr .85fr}
- .intro h1{font-size:37px}
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <ArduinoJson.h>
+#include <Wire.h>
+#include <time.h>
+#include <math.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+// Declare the shooter game type before Arduino-generated function prototypes.
+struct ShooterGame {
+  int playerX;
+  int bulletX[3];
+  int bulletY[3];
+  bool bulletActive[3];
+  int targetX[4];
+  int targetY[4];
+  bool targetActive[4];
+  int score;
+  bool started;
+  bool over;
+  unsigned long lastTargetMove;
+  unsigned long lastBulletMove;
+  unsigned long lastShot;
+};
+
+// =================================================
+// MINI DISPLAY STUDIO
+// ESP32 + SSD1306 128x64 + THREE BUTTONS
+// =================================================
+
+// DISPLAY
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+#define OLED_SDA 21
+#define OLED_SCL 22
+#define OLED_ADDRESS 0x3C
+
+Adafruit_SSD1306 display(
+  SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET
+);
+
+// BUTTONS
+#define BTN_LEFT 18
+#define BTN_CENTER 19
+#define BTN_RIGHT 23
+
+struct Button {
+  byte pin;
+  bool lastReading;
+  bool stableState;
+  unsigned long changedAt;
+};
+
+Button leftBtn = {BTN_LEFT, HIGH, HIGH, 0};
+Button centerBtn = {BTN_CENTER, HIGH, HIGH, 0};
+Button rightBtn = {BTN_RIGHT, HIGH, HIGH, 0};
+
+bool buttonPressed(Button &b) {
+  bool reading = digitalRead(b.pin);
+
+  if (reading != b.lastReading) {
+    b.lastReading = reading;
+    b.changedAt = millis();
+  }
+
+  if (millis() - b.changedAt > 35) {
+    if (reading != b.stableState) {
+      b.stableState = reading;
+      if (b.stableState == LOW) return true;
+    }
+  }
+
+  return false;
 }
-</style>
-</head>
-<body>
-<div class="app">
-<header>
- <div class="brand">mini<span>.</span>display studio</div>
- <div class="online">● DESIGN MODE</div>
-</header>
 
-<section class="intro">
- <h1>Your display, your style.</h1>
- <div class="muted">Create a little screen that feels like yours.</div>
-</section>
+// =================================================
+// OLED BRIGHTNESS
+// Direct SSD1306 I2C command
+// =================================================
 
-<div class="grid">
-<section class="card">
- <div class="heading">Live preview <span class="muted">· Mini device</span></div>
- <div class="preview-wrap">
-  <div class="device">
-   <div class="screen" id="screen">
-    <div class="screen-top"><span id="screen-city">DHAKA</span><span>● ONLINE</span></div>
-    <div class="screen-middle">
-     <div class="clock" id="clock">00:00</div>
-     <div class="date" id="date"></div>
-     <div class="character" id="character">🐈</div>
-     <div class="greeting" id="greeting">HELLO, HUMAN!</div>
-     <div class="weather" id="weather">☀ 29°C</div>
-    </div>
-    <div class="screen-bottom"><span id="screen-name">MY DISPLAY</span><span id="music">MINI OS</span></div>
-   </div>
-  </div>
-  <div class="preview-note">Live design preview · Changes update instantly</div>
- </div>
+int brightness = 180;
 
- <div class="group" style="margin-top:20px">
-  <span class="label">Screen theme</span>
-  <div class="row" id="themes">
-   <button class="choice active" data-theme="dark">Midnight</button>
-   <button class="choice" data-theme="light">Minimal</button>
-   <button class="choice" data-theme="ocean">Ocean</button>
-   <button class="choice" data-theme="retro">Retro</button>
-  </div>
- </div>
- <div class="group">
-  <span class="label">Accent colour</span>
-  <div class="row" id="colors">
-   <button class="choice active" data-color="#5787ee">Blue</button>
-   <button class="choice" data-color="#32a987">Green</button>
-   <button class="choice" data-color="#b477d9">Purple</button>
-   <button class="choice" data-color="#e69a53">Orange</button>
-  </div>
- </div>
-</section>
+void setOLEDContrast(int value) {
+  value = constrain(value, 0, 255);
 
-<section class="card">
- <div class="heading">Customize your device</div>
- <div class="tabs" id="tabs">
-  <button class="tab active" data-page="character">Character</button>
-  <button class="tab" data-page="widgets">Widgets</button>
-  <button class="tab" data-page="settings">Settings</button>
- </div>
-
- <div id="character-panel">
-  <div class="group">
-   <span class="label">Choose a character</span>
-   <div class="row" id="characters">
-    <button class="choice character-choice active" data-char="🐈">🐈</button>
-    <button class="choice character-choice" data-char="🤖">🤖</button>
-    <button class="choice character-choice" data-char="👾">👾</button>
-    <button class="choice character-choice" data-char="👻">👻</button>
-    <button class="choice character-choice" data-char="🐸">🐸</button>
-    <button class="choice character-choice" data-char="🐼">🐼</button>
-   </div>
-  </div>
-  <div class="group">
-   <label class="label" for="greeting-input">Your greeting</label>
-   <input class="field" id="greeting-input" maxlength="25" value="HELLO, HUMAN!">
-  </div>
-  <div class="group">
-   <label class="label" for="image-upload">Upload a character image or GIF</label>
-   <input class="field" id="image-upload" type="file" accept="image/*">
-   <div class="muted" style="margin-top:7px;font-size:11px">Image preview only for now. OLED conversion comes later.</div>
-  </div>
- </div>
-
- <div id="widgets-panel" hidden>
-  <div class="group">
-   <span class="label">Visible widgets</span>
-   <label class="checkrow">Digital clock <input type="checkbox" id="show-clock" checked></label>
-   <label class="checkrow">Date <input type="checkbox" id="show-date" checked></label>
-   <label class="checkrow">Weather <input type="checkbox" id="show-weather" checked></label>
-   <label class="checkrow">Character <input type="checkbox" id="show-character" checked></label>
-   <label class="checkrow">Music information <input type="checkbox" id="show-music"></label>
-  </div>
-  <div class="group">
-   <label class="label" for="city">Weather location</label>
-   <input class="field" id="city" value="Dhaka">
-  </div>
-  <div class="group">
-   <label class="label" for="temp">Weather preview</label>
-   <input class="field" id="temp" value="29°C">
-  </div>
-  <div class="group">
-   <label class="label" for="song">Song title</label>
-   <input class="field" id="song" value="Midnight City">
-  </div>
- </div>
-
- <div id="settings-panel" hidden>
-  <div class="group">
-   <label class="label" for="device-name">Device name</label>
-   <input class="field" id="device-name" value="MY DISPLAY">
-  </div>
-  <div class="group">
-   <label class="label" for="brightness">Preview brightness</label>
-   <input type="range" id="brightness" min="20" max="100" value="100">
-  </div>
-  <div class="group">
-   <span class="label">Clock format</span>
-   <div class="row">
-    <button class="choice active" id="format12">12 hour</button>
-    <button class="choice" id="format24">24 hour</button>
-   </div>
-  </div>
-  <div class="group">
-   <span class="label">Display size preview</span>
-   <select class="field" id="resolution">
-    <option value="128x64">128 × 64 OLED</option>
-    <option value="240x280">240 × 280 TFT</option>
-   </select>
-  </div>
- </div>
-
- <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:18px">
-  <button class="primary" id="save">Save design</button>
-  <button class="secondary" id="export">Export settings</button>
-  <button class="secondary" id="reset">Reset</button>
- </div>
- <div id="status" class="muted" style="margin-top:12px;font-size:11px">Your design is ready.</div>
-</section>
-</div>
-
-<footer>MINI DISPLAY STUDIO · YOUR PERSONAL DEVICE DESIGNER</footer>
-</div>
-
-<script>
-const $=id=>document.getElementById(id);
-const defaults={theme:'dark',color:'#5787ee',character:'🐈',greeting:'HELLO, HUMAN!',page:'character',clock:true,date:true,weather:true,characterOn:true,music:false,city:'Dhaka',temp:'29°C',song:'Midnight City',name:'MY DISPLAY',brightness:100,format:12,resolution:'128x64'};
-let s={...defaults},imageURL=null;
-function status(t){$('status').textContent=t}
-function render(){
- $('screen').className='screen '+s.theme;
- $('screen').style.filter=`brightness(${.6+s.brightness/250})`;
- $('screen').style.aspectRatio=s.resolution==='128x64'?'2/1':'240/280';
- $('clock').style.display=s.clock?'block':'none';
- $('date').style.display=s.date?'block':'none';
- $('character').style.display=s.characterOn?'block':'none';
- $('weather').style.display=s.weather?'block':'none';
- $('music').textContent=s.music?'♫ MUSIC':'MINI OS';
- $('music').style.display=s.music?'block':'none';
- $('screen-city').textContent=s.city.toUpperCase().slice(0,14);
- $('screen-name').textContent=s.name.toUpperCase().slice(0,18);
- $('greeting').textContent=s.greeting;
- $('character').textContent=s.character;
- if(imageURL){$('character').innerHTML='';const img=document.createElement('img');img.src=imageURL;img.style.cssText='max-height:38px;max-width:65px;object-fit:contain';$('character').appendChild(img);$('character').style.display='block'}
- $('weather').textContent='☀ '+s.temp;
- $('clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:s.format===12});
- $('date').textContent=new Date().toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
- $('greeting-input').value=s.greeting;
- $('city').value=s.city;$('temp').value=s.temp;$('song').value=s.song;$('device-name').value=s.name;
- $('brightness').value=s.brightness;$('resolution').value=s.resolution;
- ['clock','date','weather','character','music'].forEach(k=>$( 'show-'+k).checked=s[k==='character'?'characterOn':k]);
- document.querySelectorAll('[data-theme]').forEach(b=>b.classList.toggle('active',b.dataset.theme===s.theme));
- document.querySelectorAll('[data-color]').forEach(b=>b.classList.toggle('active',b.dataset.color===s.color));
- document.querySelectorAll('[data-char]').forEach(b=>b.classList.toggle('active',b.dataset.char===s.character));
- document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===s.page));
- $('character-panel').hidden=s.page!=='character';
- $('widgets-panel').hidden=s.page!=='widgets';
- $('settings-panel').hidden=s.page!=='settings';
- document.documentElement.style.setProperty('--accent',s.color);
+  Wire.beginTransmission(OLED_ADDRESS);
+  Wire.write(0x00);
+  Wire.write(0x81);
+  Wire.write(value);
+  Wire.endTransmission();
 }
-function save(){try{localStorage.setItem('miniDisplayStudio',JSON.stringify(s));status('Design saved on this device.')}catch(e){status('Unable to save settings on this browser.')}}
-document.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{s.theme=b.dataset.theme;render()});
-document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{s.color=b.dataset.color;render()});
-document.querySelectorAll('[data-char]').forEach(b=>b.onclick=()=>{s.character=b.dataset.char;imageURL=null;render()});
-document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{s.page=b.dataset.page;render()});
-$('greeting-input').oninput=e=>{s.greeting=e.target.value;$('greeting').textContent=s.greeting};
-['clock','date','weather','character','music'].forEach(k=>$('show-'+k).onchange=e=>{s[k==='character'?'characterOn':k]=e.target.checked;render()});
-$('city').oninput=e=>{s.city=e.target.value;render()};
-$('temp').oninput=e=>{s.temp=e.target.value;render()};
-$('song').oninput=e=>{s.song=e.target.value;status('Song title updated in settings.')};
-$('device-name').oninput=e=>{s.name=e.target.value;render()};
-$('brightness').oninput=e=>{s.brightness=+e.target.value;render()};
-$('resolution').onchange=e=>{s.resolution=e.target.value;render()};
-$('format12').onclick=()=>{s.format=12;render()};
-$('format24').onclick=()=>{s.format=24;render()};
-$('save').onclick=save;
-$('reset').onclick=()=>{s={...defaults};imageURL=null;save();render();status('Design reset.')};
-$('export').onclick=()=>{const blob=new Blob([JSON.stringify(s,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='mini-display-settings.json';a.click();URL.revokeObjectURL(url);status('Settings exported.')};
-$('image-upload').onchange=e=>{const f=e.target.files[0];if(!f)return;if(imageURL)URL.revokeObjectURL(imageURL);imageURL=URL.createObjectURL(f);render();status('Image loaded into preview. It is not included in the settings export.')};
-try{const old=JSON.parse(localStorage.getItem('miniDisplayStudio'));if(old)s={...defaults,...old}}catch(e){}
-render();setInterval(()=>{ $('clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:s.format===12})},1000);
-</script>
-</body>
-</html>
+
+// MPU6050 state (sensor functions are defined after drawCat)
+#define MPU_ADDRESS 0x68
+bool mpuReady = false;
+float previousAx = 0, previousAy = 0, previousAz = 0;
+bool havePreviousAccel = false;
+unsigned long lastMotionRead = 0;
+unsigned long lastMotionTrigger = 0;
+unsigned long motionUntil = 0;
+bool motionFaceActive = false;
+int motionFaceEmotion = 0; // 1 = happy, 4 = surprised
+
+// =================================================
+// WIFI AND TIME
+// =================================================
+
+const char* WIFI_NAME = "Wokwi-GUEST";
+const char* WIFI_PASSWORD = "";
+
+const char* NTP_SERVER = "pool.ntp.org";
+
+const long GMT_OFFSET = 6 * 3600;
+const int DAYLIGHT_OFFSET = 0;
+
+bool wifiConnected = false;
+
+void connectWiFi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_NAME, WIFI_PASSWORD, 6);
+
+  Serial.println("Connecting to Wokwi WiFi...");
+
+  unsigned long start = millis();
+
+  while (WiFi.status() != WL_CONNECTED &&
+         millis() - start < 15000) {
+    delay(250);
+    Serial.print(".");
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiConnected = true;
+
+    Serial.println("\nWiFi connected!");
+    Serial.println(WiFi.localIP());
+
+    configTime(
+      GMT_OFFSET,
+      DAYLIGHT_OFFSET,
+      NTP_SERVER
+    );
+
+    Serial.println("Bangladesh time synchronization started.");
+  } else {
+    wifiConnected = false;
+    Serial.println("\nWiFi connection failed.");
+  }
+}
+
+// =================================================
+// WEATHER - DHAKA
+// =================================================
+
+const char* WEATHER_URL =
+  "https://api.open-meteo.com/v1/forecast"
+  "?latitude=23.8103&longitude=90.4125"
+  "&current=temperature_2m,relative_humidity_2m,"
+  "weather_code,wind_speed_10m"
+  "&timezone=Asia%2FDhaka";
+
+float temperature = 0;
+int humidity = 0;
+int weatherCode = -1;
+float windSpeed = 0;
+
+bool weatherReady = false;
+bool weatherLoading = false;
+
+unsigned long lastWeatherUpdate = 0;
+const unsigned long WEATHER_INTERVAL =
+  15UL * 60UL * 1000UL;
+
+void updateWeather() {
+  if (WiFi.status() != WL_CONNECTED ||
+      weatherLoading) {
+    return;
+  }
+
+  weatherLoading = true;
+
+  Serial.println("Getting Dhaka weather...");
+
+  WiFiClientSecure client;
+  client.setInsecure();
+
+  HTTPClient http;
+  http.setTimeout(8000);
+
+  if (http.begin(client, WEATHER_URL)) {
+    int response = http.GET();
+
+    if (response == HTTP_CODE_OK) {
+      StaticJsonDocument<768> doc;
+
+      DeserializationError error =
+        deserializeJson(doc, http.getString());
+
+      if (!error) {
+        JsonObject current = doc["current"];
+
+        if (!current.isNull()) {
+          temperature =
+            current["temperature_2m"] | 0.0;
+
+          humidity =
+            current["relative_humidity_2m"] | 0;
+
+          weatherCode =
+            current["weather_code"] | -1;
+
+          windSpeed =
+            current["wind_speed_10m"] | 0.0;
+
+          weatherReady = true;
+
+          Serial.println("Weather updated!");
+        }
+      } else {
+        Serial.println("Weather JSON error.");
+      }
+    } else {
+      Serial.printf("Weather HTTP error: %d\n", response);
+    }
+
+    http.end();
+  } else {
+    Serial.println("Could not start weather request.");
+  }
+
+  lastWeatherUpdate = millis();
+  weatherLoading = false;
+}
+
+const char* weatherDescription(int code) {
+  if (code == 0) return "Clear sky";
+  if (code <= 3 && code >= 1) return "Cloudy";
+  if (code <= 48 && code >= 45) return "Fog";
+  if (code <= 67 && code >= 51) return "Rain";
+  if (code <= 77 && code >= 71) return "Snow";
+  if (code <= 82 && code >= 80) return "Showers";
+  if (code <= 86 && code >= 85) return "Snow showers";
+  if (code >= 95) return "Thunderstorm";
+
+  return "Unknown";
+}
+
+// =================================================
+// APP SCREENS
+// =================================================
+
+enum Screen {
+  CAT,
+  CLOCK,
+  WEATHER,
+  SNAKE,
+  REACTION,
+  FLAPPY,
+  SPACE_SHOOTER,
+  METEOR_BLASTER,
+  CALENDAR,
+  ALARM,
+  REMINDERS,
+  MUSIC,
+  SETTINGS,
+  SCREEN_COUNT
+};
+
+Screen currentScreen = CAT;
+
+// CAT EMOTIONS
+const char* emotions[] = {
+  "NORMAL",
+  "HAPPY",
+  "SLEEPY",
+  "SAD",
+  "SURPRISED",
+  "LOVE"
+};
+
+int emotion = 0;
+bool showEmotion = true;
+
+bool blinking = false;
+unsigned long lastBlink = 0;
+
+// VIRTUAL PET SLEEP + PERSONALITY
+bool catSleeping = false;
+unsigned long lastUserActivity = 0;
+const unsigned long CAT_SLEEP_AFTER = 60000UL;
+int catMood = 65; // 0 = grumpy, 100 = cheerful
+
+// ALARM (daily, Bangladesh local time)
+int alarmHour = 7;
+int alarmMinute = 0;
+bool alarmEnabled = false;
+int lastAlarmDay = -1;
+bool alarmRinging = false;
+unsigned long alarmStartedAt = 0;
+
+// REMINDERS: one active reminder at a time
+const char* reminderNames[] = {"STUDY BREAK", "DRINK WATER", "STRETCH"};
+const unsigned long reminderIntervals[] = {
+  25UL * 60UL * 1000UL,
+  60UL * 60UL * 1000UL,
+  45UL * 60UL * 1000UL
+};
+int selectedReminder = 0;
+bool reminderEnabled = false;
+bool reminderDue = false;
+unsigned long reminderNextAt = 0;
+unsigned long reminderStartedAt = 0;
+
+
+// GENERAL TIMERS
+unsigned long lastDraw = 0;
+unsigned long lastWiFiCheck = 0;
+
+// =================================================
+// DISPLAY HELPERS
+// =================================================
+
+void header(const char* title) {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.print(title);
+  display.drawLine(0, 11, 127, 11, SSD1306_WHITE);
+}
+
+void centerText(const char* text, int y, int size = 1) {
+  display.setTextSize(size);
+
+  int16_t x1, y1;
+  uint16_t w, h;
+
+  display.getTextBounds(
+    text, 0, y, &x1, &y1, &w, &h
+  );
+
+  display.setCursor((128 - w) / 2, y);
+  display.print(text);
+}
+
+// =================================================
+// CAT SCREEN
+// =================================================
+
+void drawCat() {
+  display.clearDisplay();
+  int faceEmotion = motionFaceActive ? motionFaceEmotion : emotion;
+  // Personality influences the default expression over time.
+  if (!motionFaceActive && !catSleeping) {
+    if (catMood <= 25) faceEmotion = 3;
+    else if (catMood >= 85) faceEmotion = 1;
+  }
+
+  // Ears
+  display.drawLine(30, 25, 39, 7, WHITE);
+  display.drawLine(39, 7, 52, 25, WHITE);
+
+  display.drawLine(76, 25, 89, 7, WHITE);
+  display.drawLine(89, 7, 100, 25, WHITE);
+
+  // Head
+  display.drawRoundRect(28, 19, 72, 40, 12, WHITE);
+
+  // Eyes
+  if (catSleeping || blinking || faceEmotion == 2) {
+    display.drawLine(42, 36, 53, 36, WHITE);
+    display.drawLine(75, 36, 86, 36, WHITE);
+  }
+  else if (faceEmotion == 1) {
+    display.drawLine(42, 36, 48, 31, WHITE);
+    display.drawLine(48, 31, 53, 36, WHITE);
+
+    display.drawLine(75, 36, 80, 31, WHITE);
+    display.drawLine(80, 31, 86, 36, WHITE);
+  }
+  else if (faceEmotion == 3) {
+    display.drawLine(42, 32, 53, 37, WHITE);
+    display.drawLine(75, 37, 86, 32, WHITE);
+
+    display.fillCircle(48, 39, 2, WHITE);
+    display.fillCircle(80, 39, 2, WHITE);
+  }
+  else if (faceEmotion == 4) {
+    display.drawCircle(48, 35, 5, WHITE);
+    display.drawCircle(80, 35, 5, WHITE);
+  }
+  else if (faceEmotion == 5) {
+    display.fillCircle(45, 35, 3, WHITE);
+    display.fillCircle(50, 35, 3, WHITE);
+    display.fillTriangle(42, 36, 53, 36, 48, 43, WHITE);
+
+    display.fillCircle(77, 35, 3, WHITE);
+    display.fillCircle(82, 35, 3, WHITE);
+    display.fillTriangle(74, 36, 85, 36, 80, 43, WHITE);
+  }
+  else {
+    display.fillCircle(48, 36, 3, WHITE);
+    display.fillCircle(80, 36, 3, WHITE);
+  }
+
+  // Nose
+  display.fillTriangle(61, 43, 67, 43, 64, 47, WHITE);
+
+  // Mouth
+  if (faceEmotion == 4) {
+    display.drawCircle(64, 51, 3, WHITE);
+  }
+  else if (faceEmotion == 3) {
+    display.drawLine(59, 53, 64, 50, WHITE);
+    display.drawLine(64, 50, 69, 53, WHITE);
+  }
+  else {
+    display.drawLine(64, 47, 64, 51, WHITE);
+    display.drawLine(64, 51, 60, 53, WHITE);
+    display.drawLine(64, 51, 68, 53, WHITE);
+  }
+
+  // Whiskers
+  display.drawLine(27, 41, 12, 37, WHITE);
+  display.drawLine(27, 46, 10, 46, WHITE);
+  display.drawLine(27, 51, 13, 55, WHITE);
+
+  display.drawLine(101, 41, 116, 37, WHITE);
+  display.drawLine(101, 46, 118, 46, WHITE);
+  display.drawLine(101, 51, 115, 55, WHITE);
+
+  if (catSleeping) {
+    display.fillRect(49, 0, 30, 9, BLACK);
+    display.setCursor(53, 1);
+    display.print("Zzz");
+  } else if (showEmotion) {
+    centerText(emotions[faceEmotion], 1);
+  }
+
+  display.setTextSize(1);
+  display.setCursor(43, 57);
+  display.print("MOOD ");
+  display.print(catMood);
+  display.print("%");
+
+  display.display();
+}
+
+// =================================================
+// MPU6050 MOTION SENSOR FUNCTIONS
+// =================================================
+
+bool mpuWriteRegister(uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(MPU_ADDRESS);
+  Wire.write(reg);
+  Wire.write(value);
+  return Wire.endTransmission() == 0;
+}
+
+bool mpuReadRegisters(uint8_t startReg, uint8_t *buffer, uint8_t count) {
+  Wire.beginTransmission(MPU_ADDRESS);
+  Wire.write(startReg);
+  if (Wire.endTransmission(false) != 0) return false;
+  uint8_t received = Wire.requestFrom(MPU_ADDRESS, count, (uint8_t)true);
+  if (received != count) return false;
+  for (uint8_t i = 0; i < count; i++) buffer[i] = Wire.read();
+  return true;
+}
+
+bool initMPU6050() {
+  Wire.beginTransmission(MPU_ADDRESS);
+  Wire.write(0x75); // WHO_AM_I
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(MPU_ADDRESS, (uint8_t)1) != 1) return false;
+  uint8_t id = Wire.read();
+  if (id != 0x68 && id != 0x69) return false;
+
+  // Wake sensor; accelerometer range = +/-2g
+  if (!mpuWriteRegister(0x6B, 0x00)) return false;
+  mpuWriteRegister(0x1C, 0x00);
+  delay(100);
+  return true;
+}
+
+int16_t readSignedWord(uint8_t highByte, uint8_t lowByte) {
+  return (int16_t)(((uint16_t)highByte << 8) | lowByte);
+}
+
+void updateMotionSensor() {
+  if (!mpuReady || millis() - lastMotionRead < 50) return;
+  lastMotionRead = millis();
+
+  uint8_t data[6];
+  if (!mpuReadRegisters(0x3B, data, 6)) return;
+
+  float ax = readSignedWord(data[0], data[1]) / 16384.0f;
+  float ay = readSignedWord(data[2], data[3]) / 16384.0f;
+  float az = readSignedWord(data[4], data[5]) / 16384.0f;
+
+  if (havePreviousAccel) {
+    float dx = ax - previousAx;
+    float dy = ay - previousAy;
+    float dz = az - previousAz;
+    float movement = sqrtf(dx * dx + dy * dy + dz * dz);
+
+    // Ignore tiny sensor noise; detect tilt, movement, or a shake.
+    if (movement > 0.18f && millis() - lastMotionTrigger > 650) {
+      lastMotionTrigger = millis();
+      motionUntil = millis() + 1700;
+      motionFaceEmotion = (movement > 0.48f) ? 4 : 1;
+      motionFaceActive = true;
+      lastUserActivity = millis();
+      if (catSleeping) catSleeping = false;
+      if (movement > 0.48f) catMood = max(0, catMood - 3);
+      else catMood = min(100, catMood + 2);
+
+      if (currentScreen == CAT) drawCat();
+      Serial.println(motionFaceEmotion == 4 ? "Strong movement: surprised cat" : "Movement: happy cat");
+    }
+  }
+
+  previousAx = ax;
+  previousAy = ay;
+  previousAz = az;
+  havePreviousAccel = true;
+
+  if (motionFaceActive && millis() > motionUntil) {
+    motionFaceActive = false;
+    if (currentScreen == CAT) drawCat();
+  }
+}
+
+// =================================================
+// CLOCK SCREEN
+// =================================================
+
+void drawClock() {
+  header("DHAKA CLOCK");
+
+  struct tm timeInfo;
+
+  if (!getLocalTime(&timeInfo, 10)) {
+    centerText("SYNCING TIME...", 27);
+    centerText("CHECK WIFI", 43);
+    display.display();
+    return;
+  }
+
+  char timeString[12];
+  char dateString[20];
+
+  strftime(
+    timeString,
+    sizeof(timeString),
+    "%I:%M:%S",
+    &timeInfo
+  );
+
+  strftime(
+    dateString,
+    sizeof(dateString),
+    "%d %b %Y",
+    &timeInfo
+  );
+
+  centerText(timeString, 22, 2);
+  centerText(dateString, 49);
+
+  display.display();
+}
+
+// =================================================
+// WEATHER SCREEN
+// =================================================
+
+void drawWeather() {
+  header("DHAKA WEATHER");
+
+  if (!weatherReady) {
+    centerText("WEATHER UNAVAILABLE", 25);
+    centerText("CHECK WIFI", 42);
+  } else {
+    display.setTextSize(2);
+    display.setCursor(5, 19);
+    display.print(temperature, 1);
+    display.print(" C");
+
+    display.setTextSize(1);
+    display.setCursor(5, 43);
+    display.print(weatherDescription(weatherCode));
+
+    display.setCursor(5, 54);
+    display.print("Humidity ");
+    display.print(humidity);
+    display.print("%");
+
+    display.setCursor(83, 54);
+    display.print("W:");
+    display.print(windSpeed, 0);
+  }
+
+  display.display();
+}
+
+// =================================================
+// SNAKE GAME
+// =================================================
+
+const int CELL = 4;
+const int COLS = 32;
+const int ROWS = 13;
+
+int snakeX[100];
+int snakeY[100];
+
+int snakeLength = 4;
+int dirX = 1;
+int dirY = 0;
+
+int foodX = 18;
+int foodY = 6;
+
+bool snakeStarted = false;
+bool snakeOver = false;
+
+int snakeScore = 0;
+
+unsigned long snakeTimer = 0;
+
+void placeFood() {
+  bool occupied;
+
+  do {
+    occupied = false;
+    foodX = random(0, COLS);
+    foodY = random(0, ROWS);
+
+    for (int i = 0; i < snakeLength; i++) {
+      if (snakeX[i] == foodX &&
+          snakeY[i] == foodY) {
+        occupied = true;
+        break;
+      }
+    }
+  } while (occupied);
+}
+
+void resetSnake() {
+  snakeLength = 4;
+  snakeScore = 0;
+
+  dirX = 1;
+  dirY = 0;
+
+  for (int i = 0; i < snakeLength; i++) {
+    snakeX[i] = 10 - i;
+    snakeY[i] = 6;
+  }
+
+  placeFood();
+
+  snakeStarted = false;
+  snakeOver = false;
+}
+
+void turnSnakeLeft() {
+  int oldX = dirX;
+  dirX = dirY;
+  dirY = -oldX;
+}
+
+void turnSnakeRight() {
+  int oldX = dirX;
+  dirX = -dirY;
+  dirY = oldX;
+}
+
+void updateSnake() {
+  if (!snakeStarted || snakeOver) return;
+
+  if (millis() - snakeTimer < 180) return;
+
+  snakeTimer = millis();
+
+  int newX = snakeX[0] + dirX;
+  int newY = snakeY[0] + dirY;
+
+  if (newX < 0 || newX >= COLS ||
+      newY < 0 || newY >= ROWS) {
+    snakeOver = true;
+    return;
+  }
+
+  bool ate = (newX == foodX && newY == foodY);
+
+  int collisionLength = snakeLength - (ate ? 0 : 1);
+
+  for (int i = 0; i < collisionLength; i++) {
+    if (snakeX[i] == newX &&
+        snakeY[i] == newY) {
+      snakeOver = true;
+      return;
+    }
+  }
+
+  if (ate && snakeLength < 99) {
+    snakeLength++;
+    snakeScore++;
+  }
+
+  for (int i = snakeLength - 1; i > 0; i--) {
+    snakeX[i] = snakeX[i - 1];
+    snakeY[i] = snakeY[i - 1];
+  }
+
+  snakeX[0] = newX;
+  snakeY[0] = newY;
+
+  if (ate) placeFood();
+}
+
+void drawSnake() {
+  display.clearDisplay();
+
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.print("SNAKE SCORE:");
+  display.print(snakeScore);
+
+  display.drawLine(0, 10, 127, 10, WHITE);
+
+  for (int i = 0; i < snakeLength; i++) {
+    display.fillRect(
+      snakeX[i] * CELL,
+      12 + snakeY[i] * CELL,
+      CELL,
+      CELL,
+      WHITE
+    );
+  }
+
+  display.fillCircle(
+    foodX * CELL + 2,
+    12 + foodY * CELL + 2,
+    2,
+    WHITE
+  );
+
+  if (!snakeStarted && !snakeOver) {
+    display.fillRect(22, 25, 84, 17, BLACK);
+    display.drawRect(22, 25, 84, 17, WHITE);
+    centerText("PRESS CENTER", 30);
+  }
+
+  if (snakeOver) {
+    display.fillRect(15, 23, 98, 25, BLACK);
+    display.drawRect(15, 23, 98, 25, WHITE);
+    centerText("GAME OVER", 27);
+    centerText("CENTER: RESTART", 38);
+  }
+
+  display.display();
+}
+
+// =================================================
+// REACTION GAME
+// =================================================
+
+enum ReactionState {
+  REACT_READY,
+  REACT_WAIT,
+  REACT_GO,
+  REACT_RESULT,
+  REACT_FALSE
+};
+
+ReactionState reactionState = REACT_READY;
+
+unsigned long reactionStart = 0;
+unsigned long reactionDelay = 0;
+unsigned long reactionTime = 0;
+
+void startReaction() {
+  reactionState = REACT_WAIT;
+  reactionStart = millis();
+  reactionDelay = random(2000, 5500);
+}
+
+void reactionAction() {
+  if (reactionState == REACT_READY ||
+      reactionState == REACT_RESULT ||
+      reactionState == REACT_FALSE) {
+    startReaction();
+  }
+  else if (reactionState == REACT_WAIT) {
+    reactionState = REACT_FALSE;
+  }
+  else if (reactionState == REACT_GO) {
+    reactionTime = millis() - reactionStart;
+    reactionState = REACT_RESULT;
+  }
+}
+
+void updateReaction() {
+  if (reactionState == REACT_WAIT &&
+      millis() - reactionStart >= reactionDelay) {
+    reactionState = REACT_GO;
+    reactionStart = millis();
+  }
+}
+
+void drawReaction() {
+  header("REACTION TEST");
+
+  if (reactionState == REACT_READY) {
+    centerText("TEST YOUR SPEED", 21);
+    centerText("PRESS CENTER", 39);
+  }
+  else if (reactionState == REACT_WAIT) {
+    centerText("WAIT FOR IT...", 29);
+  }
+  else if (reactionState == REACT_GO) {
+    display.fillRect(0, 12, 128, 52, WHITE);
+    display.setTextColor(BLACK);
+    centerText("PRESS NOW!", 29, 2);
+    display.setTextColor(WHITE);
+  }
+  else if (reactionState == REACT_FALSE) {
+    centerText("TOO EARLY!", 23);
+    centerText("CENTER TO TRY", 41);
+  }
+  else {
+    centerText("YOUR TIME", 20);
+    display.setTextSize(2);
+    display.setCursor(35, 36);
+    display.print(reactionTime);
+    display.print("ms");
+  }
+
+  display.display();
+}
+
+// =================================================
+// FLAPPY BIRD
+// =================================================
+
+float birdY = 30;
+float birdVelocity = 0;
+
+int pipeX = 128;
+int pipeGapY = 30;
+
+int flappyScore = 0;
+
+bool flappyStarted = false;
+bool flappyOver = false;
+
+unsigned long flappyTimer = 0;
+
+void resetFlappy() {
+  birdY = 30;
+  birdVelocity = 0;
+
+  pipeX = 128;
+  pipeGapY = random(22, 43);
+
+  flappyScore = 0;
+
+  flappyStarted = false;
+  flappyOver = false;
+}
+
+void flap() {
+  if (flappyOver) {
+    resetFlappy();
+  }
+
+  flappyStarted = true;
+  birdVelocity = -2.7;
+}
+
+void updateFlappy() {
+  if (!flappyStarted || flappyOver) return;
+
+  if (millis() - flappyTimer < 35) return;
+
+  flappyTimer = millis();
+
+  birdVelocity += 0.16;
+  birdY += birdVelocity;
+
+  pipeX -= 2;
+
+  if (pipeX < -8) {
+    pipeX = 128;
+    pipeGapY = random(22, 43);
+    flappyScore++;
+  }
+
+  if (birdY < 15 || birdY > 59) {
+    flappyOver = true;
+  }
+
+  if (pipeX < 23 && pipeX > 5) {
+    if (birdY < pipeGapY - 10 ||
+        birdY > pipeGapY + 10) {
+      flappyOver = true;
+    }
+  }
+}
+
+void drawFlappy() {
+  display.clearDisplay();
+
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.print("FLAPPY SCORE:");
+  display.print(flappyScore);
+
+  display.drawLine(0, 10, 127, 10, WHITE);
+
+  display.fillRect(
+    pipeX, 12, 8, pipeGapY - 10, WHITE
+  );
+
+  display.fillRect(
+    pipeX,
+    pipeGapY + 10,
+    8,
+    64 - (pipeGapY + 10),
+    WHITE
+  );
+
+  display.fillCircle(18, (int)birdY, 4, WHITE);
+  display.drawPixel(19, (int)birdY - 1, BLACK);
+
+  if (!flappyStarted && !flappyOver) {
+    display.fillRect(25, 24, 78, 19, BLACK);
+    display.drawRect(25, 24, 78, 19, WHITE);
+    centerText("CENTER TO FLY", 30);
+  }
+
+  if (flappyOver) {
+    display.fillRect(17, 23, 94, 25, BLACK);
+    display.drawRect(17, 23, 94, 25, WHITE);
+    centerText("GAME OVER", 27);
+    centerText("CENTER: RESTART", 38);
+  }
+
+  display.display();
+}
+
+// =================================================
+// SHOOTING GAMES: SPACE SHOOTER + METEOR BLASTER
+// LEFT/RIGHT move the ship; CENTER starts and fires.
+// =================================================
+
+
+ShooterGame spaceGame;
+ShooterGame meteorGame;
+
+void resetShooter(ShooterGame &g) {
+  g.playerX = 64;
+  g.score = 0;
+  g.started = false;
+  g.over = false;
+  g.lastTargetMove = millis();
+  g.lastBulletMove = millis();
+  g.lastShot = 0;
+
+  for (int i = 0; i < 3; i++) {
+    g.bulletActive[i] = false;
+    g.bulletX[i] = 0;
+    g.bulletY[i] = 0;
+  }
+
+  for (int i = 0; i < 4; i++) {
+    g.targetActive[i] = true;
+    g.targetX[i] = 16 + i * 30;
+    g.targetY[i] = 17 + random(0, 10);
+  }
+}
+
+void shooterStartOrFire(ShooterGame &g) {
+  if (g.over) {
+    resetShooter(g);
+    g.started = true;
+    return;
+  }
+
+  if (!g.started) {
+    g.started = true;
+    return;
+  }
+
+  if (millis() - g.lastShot < 220) return;
+  g.lastShot = millis();
+
+  for (int i = 0; i < 3; i++) {
+    if (!g.bulletActive[i]) {
+      g.bulletActive[i] = true;
+      g.bulletX[i] = g.playerX;
+      g.bulletY[i] = 49;
+      break;
+    }
+  }
+}
+
+void shooterMove(ShooterGame &g, int direction) {
+  if (!g.started || g.over) return;
+  g.playerX += direction * 6;
+  g.playerX = constrain(g.playerX, 5, 122);
+}
+
+void updateShooter(ShooterGame &g, bool meteorMode) {
+  if (!g.started || g.over) return;
+  unsigned long now = millis();
+
+  if (now - g.lastBulletMove >= 35) {
+    g.lastBulletMove = now;
+    for (int i = 0; i < 3; i++) {
+      if (g.bulletActive[i]) {
+        g.bulletY[i] -= 4;
+        if (g.bulletY[i] < 12) g.bulletActive[i] = false;
+      }
+    }
+  }
+
+  unsigned long targetInterval = meteorMode ? 360 : 520;
+  if (now - g.lastTargetMove >= targetInterval) {
+    g.lastTargetMove = now;
+    for (int i = 0; i < 4; i++) {
+      if (!g.targetActive[i]) {
+        g.targetActive[i] = true;
+        g.targetX[i] = random(8, 120);
+        g.targetY[i] = 14;
+      } else {
+        g.targetY[i] += meteorMode ? 4 : 3;
+      }
+
+      if (g.targetY[i] >= 49) {
+        g.over = true;
+      }
+    }
+  }
+
+  for (int b = 0; b < 3; b++) {
+    if (!g.bulletActive[b]) continue;
+    for (int t = 0; t < 4; t++) {
+      if (!g.targetActive[t]) continue;
+      int dx = abs(g.bulletX[b] - g.targetX[t]);
+      int dy = abs(g.bulletY[b] - g.targetY[t]);
+      if (dx <= (meteorMode ? 7 : 6) && dy <= 6) {
+        g.bulletActive[b] = false;
+        g.targetActive[t] = false;
+        g.score++;
+        break;
+      }
+    }
+  }
+}
+
+void drawShooter(ShooterGame &g, bool meteorMode) {
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(WHITE);
+  display.setCursor(0, 0);
+  display.print(meteorMode ? "METEOR BLASTER" : "SPACE SHOOTER");
+  display.setCursor(100, 0);
+  display.print(g.score);
+  display.drawLine(0, 10, 127, 10, WHITE);
+
+  // Player ship
+  display.fillTriangle(g.playerX, 48, g.playerX - 6, 59,
+                       g.playerX + 6, 59, WHITE);
+  display.drawLine(g.playerX, 44, g.playerX, 49, WHITE);
+
+  // Projectiles
+  for (int i = 0; i < 3; i++) {
+    if (g.bulletActive[i]) {
+      display.drawFastVLine(g.bulletX[i], g.bulletY[i], 5, WHITE);
+    }
+  }
+
+  // Targets
+  for (int i = 0; i < 4; i++) {
+    if (!g.targetActive[i]) continue;
+    if (meteorMode) {
+      display.drawCircle(g.targetX[i], g.targetY[i], 5, WHITE);
+      display.drawPixel(g.targetX[i] - 2, g.targetY[i] - 2, WHITE);
+      display.drawPixel(g.targetX[i] + 2, g.targetY[i] + 2, WHITE);
+    } else {
+      display.drawRoundRect(g.targetX[i] - 5, g.targetY[i] - 4,
+                            10, 8, 2, WHITE);
+      display.drawPixel(g.targetX[i] - 2, g.targetY[i], WHITE);
+      display.drawPixel(g.targetX[i] + 2, g.targetY[i], WHITE);
+    }
+  }
+
+  if (!g.started && !g.over) {
+    display.fillRect(17, 24, 94, 19, BLACK);
+    display.drawRect(17, 24, 94, 19, WHITE);
+    centerText("CENTER TO START", 30);
+  }
+  if (g.over) {
+    display.fillRect(14, 22, 100, 27, BLACK);
+    display.drawRect(14, 22, 100, 27, WHITE);
+    centerText("GAME OVER", 27);
+    centerText("CENTER: RESTART", 38);
+  }
+  display.display();
+}
+
+// =================================================
+// MUSIC VISUALIZER
+// =================================================
+
+bool musicPlaying = true;
+
+void drawMusic() {
+  header("MUSIC VISUALIZER");
+
+  display.setCursor(27, 17);
+  display.print(musicPlaying ? "PLAYING DEMO" : "PAUSED");
+
+  for (int i = 0; i < 12; i++) {
+    int height = musicPlaying
+      ? 5 + ((millis() / 90 + i * 11) % 24)
+      : 3;
+
+    display.fillRect(
+      5 + i * 10,
+      60 - height,
+      6,
+      height,
+      WHITE
+    );
+  }
+
+  display.display();
+}
+
+// =================================================
+// CALENDAR, ALARM AND REMINDERS
+// =================================================
+
+void drawCalendar() {
+  header("CALENDAR - DHAKA");
+  struct tm t;
+  if (!getLocalTime(&t, 10)) {
+    centerText("SYNCING DATE...", 28);
+  } else {
+    char dayName[12], dateText[20], timeText[12];
+    strftime(dayName, sizeof(dayName), "%A", &t);
+    strftime(dateText, sizeof(dateText), "%d %B %Y", &t);
+    strftime(timeText, sizeof(timeText), "%I:%M %p", &t);
+    centerText(dayName, 19, 2);
+    centerText(dateText, 43);
+    centerText(timeText, 55);
+  }
+  display.display();
+}
+
+void drawAlarm() {
+  header("DAILY ALARM");
+  display.setTextSize(2);
+  display.setCursor(20, 22);
+  if (alarmHour < 10) display.print('0');
+  display.print(alarmHour);
+  display.print(':');
+  if (alarmMinute < 10) display.print('0');
+  display.print(alarmMinute);
+  display.setTextSize(1);
+  display.setCursor(34, 45);
+  display.print(alarmEnabled ? "ALARM: ON" : "ALARM: OFF");
+  display.setCursor(4, 57);
+  display.print("L: HOUR  R: MIN  C: ON/OFF");
+  display.display();
+}
+
+void drawReminders() {
+  header("REMINDERS");
+  centerText(reminderNames[selectedReminder], 20, 1);
+  display.setCursor(5, 34);
+  display.print("Every ");
+  display.print(reminderIntervals[selectedReminder] / 60000UL);
+  display.print(" minutes");
+  display.setCursor(5, 46);
+  display.print("Status: ");
+  display.print(reminderEnabled ? "ACTIVE" : "OFF");
+  display.setCursor(5, 57);
+  display.print("L/R choose  C toggle");
+  display.display();
+}
+
+void drawNotification(const char* heading, const char* message) {
+  display.fillRect(5, 15, 118, 44, BLACK);
+  display.drawRect(5, 15, 118, 44, WHITE);
+  centerText(heading, 20);
+  centerText(message, 34);
+  centerText("CENTER TO DISMISS", 47);
+  display.display();
+}
+
+void updateAlarmAndReminders() {
+  struct tm t;
+  if (getLocalTime(&t, 5)) {
+    if (alarmEnabled && !alarmRinging &&
+        t.tm_hour == alarmHour && t.tm_min == alarmMinute &&
+        lastAlarmDay != t.tm_yday) {
+      alarmRinging = true;
+      alarmStartedAt = millis();
+      lastAlarmDay = t.tm_yday;
+    }
+  }
+
+  if (reminderEnabled && !reminderDue &&
+      (long)(millis() - reminderNextAt) >= 0) {
+    reminderDue = true;
+    reminderStartedAt = millis();
+  }
+}
+
+void dismissNotification() {
+  if (alarmRinging) alarmRinging = false;
+  if (reminderDue) {
+    reminderDue = false;
+    reminderNextAt = millis() + reminderIntervals[selectedReminder];
+  }
+  drawCurrentScreen();
+}
+
+// =================================================
+// SETTINGS
+// =================================================
+
+void drawSettings() {
+  header("SETTINGS");
+
+  display.setCursor(5, 17);
+  display.print("Brightness: ");
+  display.print(brightness);
+
+  display.drawRect(5, 32, 118, 9, WHITE);
+
+  int width = map(brightness, 20, 255, 0, 114);
+
+  display.fillRect(7, 34, width, 5, WHITE);
+
+  display.setCursor(5, 48);
+  display.print("Emotion label: ");
+  display.print(showEmotion ? "ON" : "OFF");
+
+  display.setCursor(5, 57);
+  display.print("L/R adjust C toggle");
+
+  display.display();
+}
+
+// =================================================
+// SCREEN NAVIGATION
+// =================================================
+
+void drawCurrentScreen() {
+  switch (currentScreen) {
+    case CAT: drawCat(); break;
+    case CLOCK: drawClock(); break;
+    case WEATHER: drawWeather(); break;
+    case SNAKE: drawSnake(); break;
+    case REACTION: drawReaction(); break;
+    case FLAPPY: drawFlappy(); break;
+    case SPACE_SHOOTER: drawShooter(spaceGame, false); break;
+    case METEOR_BLASTER: drawShooter(meteorGame, true); break;
+    case CALENDAR: drawCalendar(); break;
+    case ALARM: drawAlarm(); break;
+    case REMINDERS: drawReminders(); break;
+    case MUSIC: drawMusic(); break;
+    case SETTINGS: drawSettings(); break;
+    default: break;
+  }
+}
+
+void nextScreen() {
+  currentScreen =
+    (Screen)((currentScreen + 1) % SCREEN_COUNT);
+
+  drawCurrentScreen();
+}
+
+void previousScreen() {
+  currentScreen =
+    (Screen)((currentScreen + SCREEN_COUNT - 1)
+             % SCREEN_COUNT);
+
+  drawCurrentScreen();
+}
+
+// =================================================
+// BUTTON ACTIONS
+// =================================================
+
+void leftAction() {
+  if (currentScreen == SPACE_SHOOTER) {
+    shooterMove(spaceGame, -1);
+  } else if (currentScreen == METEOR_BLASTER) {
+    shooterMove(meteorGame, -1);
+  } else if (currentScreen == SNAKE && snakeStarted && !snakeOver) {
+    turnSnakeLeft();
+  } else if (currentScreen == SETTINGS) {
+    brightness = constrain(brightness - 20, 20, 255);
+    setOLEDContrast(brightness);
+    drawSettings();
+  } else if (currentScreen == ALARM) {
+    alarmHour = (alarmHour + 23) % 24;
+    drawAlarm();
+  } else if (currentScreen == REMINDERS) {
+    selectedReminder = (selectedReminder + 2) % 3;
+    drawReminders();
+  } else {
+    previousScreen();
+  }
+}
+
+void rightAction() {
+  if (currentScreen == SPACE_SHOOTER) {
+    shooterMove(spaceGame, 1);
+  } else if (currentScreen == METEOR_BLASTER) {
+    shooterMove(meteorGame, 1);
+  } else if (currentScreen == SNAKE && snakeStarted && !snakeOver) {
+    turnSnakeRight();
+  } else if (currentScreen == SETTINGS) {
+    brightness = constrain(brightness + 20, 20, 255);
+    setOLEDContrast(brightness);
+    drawSettings();
+  } else if (currentScreen == ALARM) {
+    alarmMinute = (alarmMinute + 5) % 60;
+    drawAlarm();
+  } else if (currentScreen == REMINDERS) {
+    selectedReminder = (selectedReminder + 1) % 3;
+    drawReminders();
+  } else {
+    nextScreen();
+  }
+}
+
+void centerAction() {
+  if (alarmRinging || reminderDue) {
+    dismissNotification();
+    return;
+  }
+  if (catSleeping && currentScreen == CAT) {
+    catSleeping = false;
+    lastUserActivity = millis();
+    drawCat();
+    return;
+  }
+  switch (currentScreen) {
+    case CAT:
+      emotion = (emotion + 1) % 6;
+      catMood = min(100, catMood + 2);
+      drawCat();
+      break;
+    case CLOCK:
+      nextScreen();
+      break;
+    case WEATHER:
+      updateWeather();
+      drawWeather();
+      break;
+    case SNAKE:
+      if (snakeOver) resetSnake();
+      else snakeStarted = true;
+      drawSnake();
+      break;
+    case REACTION:
+      reactionAction();
+      drawReaction();
+      break;
+    case FLAPPY:
+      flap();
+      drawFlappy();
+      break;
+    case SPACE_SHOOTER:
+      shooterStartOrFire(spaceGame);
+      drawShooter(spaceGame, false);
+      break;
+    case METEOR_BLASTER:
+      shooterStartOrFire(meteorGame);
+      drawShooter(meteorGame, true);
+      break;
+    case CALENDAR:
+      nextScreen();
+      break;
+    case ALARM:
+      alarmEnabled = !alarmEnabled;
+      drawAlarm();
+      break;
+    case REMINDERS:
+      reminderEnabled = !reminderEnabled;
+      reminderDue = false;
+      reminderNextAt = millis() + reminderIntervals[selectedReminder];
+      drawReminders();
+      break;
+    case MUSIC:
+      musicPlaying = !musicPlaying;
+      drawMusic();
+      break;
+    case SETTINGS:
+      currentScreen = CAT;
+      drawCurrentScreen();
+      break;
+    default:
+      break;
+  }
+}
+
+// =================================================
+// SETUP
+// =================================================
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(BTN_LEFT, INPUT_PULLUP);
+  pinMode(BTN_CENTER, INPUT_PULLUP);
+  pinMode(BTN_RIGHT, INPUT_PULLUP);
+
+  Wire.begin(OLED_SDA, OLED_SCL);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS)) {
+    Serial.println("OLED initialization failed!");
+    while (true) delay(100);
+  }
+
+  display.setTextColor(SSD1306_WHITE);
+  setOLEDContrast(brightness);
+
+  // Initialize motion sensor on the same I2C bus as the OLED.
+  mpuReady = initMPU6050();
+  if (mpuReady) Serial.println("MPU6050 motion sensor ready!");
+  else Serial.println("MPU6050 not found - check its wiring/address.");
+
+  randomSeed(esp_random());
+  resetSnake();
+  resetFlappy();
+  resetShooter(spaceGame);
+  resetShooter(meteorGame);
+
+  display.clearDisplay();
+  centerText("MINI DISPLAY", 18, 1);
+  centerText("Your little companion", 32, 1);
+  centerText("READY!", 48, 1);
+  display.display();
+  delay(1500);
+
+  connectWiFi();
+  if (WiFi.status() == WL_CONNECTED) updateWeather();
+  lastWeatherUpdate = millis();
+  lastUserActivity = millis();
+
+  drawCurrentScreen();
+}
+
+// =================================================
+// MAIN LOOP - ONLY ONE LOOP FUNCTION
+// =================================================
+
+void loop() {
+  // UNIVERSAL NAVIGATION:
+  // Hold CENTER for 900 ms on ANY screen to advance to the next interface.
+  // A short CENTER press still performs that screen's normal action.
+  static bool centerWasDown = false;
+  static bool centerHoldHandled = false;
+  static unsigned long centerHoldStarted = 0;
+  bool center = false;
+  bool centerIsDown = (digitalRead(BTN_CENTER) == LOW);
+
+  if (centerIsDown && !centerWasDown) {
+    centerWasDown = true;
+    centerHoldHandled = false;
+    centerHoldStarted = millis();
+  }
+
+  if (centerIsDown && centerWasDown && !centerHoldHandled &&
+      millis() - centerHoldStarted >= 900) {
+    nextScreen();
+    centerHoldHandled = true;
+    lastUserActivity = millis();
+  }
+
+  if (!centerIsDown && centerWasDown) {
+    if (!centerHoldHandled) {
+      center = true;  // Short press: normal action for the current screen.
+    }
+    centerWasDown = false;
+    centerHoldHandled = false;
+    centerHoldStarted = 0;
+  }
+
+  bool left = buttonPressed(leftBtn);
+  bool right = buttonPressed(rightBtn);
+
+  if (left || right || center) {
+    lastUserActivity = millis();
+    if (catSleeping) catSleeping = false;
+  }
+  if (left) leftAction();
+  if (right) rightAction();
+  if (center) centerAction();
+
+  // Cat sleeps after one minute of inactivity while on its screen.
+  if (currentScreen == CAT && !catSleeping && !motionFaceActive &&
+      lastUserActivity != 0 && millis() - lastUserActivity > CAT_SLEEP_AFTER) {
+    catSleeping = true;
+    drawCat();
+  }
+
+  updateAlarmAndReminders();
+
+  // Read the MPU6050 continuously; only change the face on the Cat screen.
+  updateMotionSensor();
+
+  // WiFi reconnect
+  if (millis() - lastWiFiCheck > 10000) {
+    lastWiFiCheck = millis();
+    if (WiFi.status() != WL_CONNECTED) {
+      WiFi.disconnect();
+      WiFi.begin(WIFI_NAME, WIFI_PASSWORD, 6);
+    }
+  }
+
+  // Refresh Dhaka weather every 15 minutes while on its screen.
+  if (currentScreen == WEATHER &&
+      WiFi.status() == WL_CONNECTED &&
+      millis() - lastWeatherUpdate > WEATHER_INTERVAL) {
+    updateWeather();
+    drawWeather();
+  }
+
+  if (currentScreen == SNAKE) {
+    updateSnake();
+    if (millis() - lastDraw > 80) {
+      lastDraw = millis();
+      drawSnake();
+    }
+  }
+
+  if (currentScreen == REACTION) {
+    updateReaction();
+    if (millis() - lastDraw > 80) {
+      lastDraw = millis();
+      drawReaction();
+    }
+  }
+
+  if (currentScreen == FLAPPY) {
+    updateFlappy();
+    if (millis() - lastDraw > 35) {
+      lastDraw = millis();
+      drawFlappy();
+    }
+  }
+
+  if (currentScreen == SPACE_SHOOTER) {
+    updateShooter(spaceGame, false);
+    if (millis() - lastDraw > 45) {
+      lastDraw = millis();
+      drawShooter(spaceGame, false);
+    }
+  }
+
+  if (currentScreen == METEOR_BLASTER) {
+    updateShooter(meteorGame, true);
+    if (millis() - lastDraw > 45) {
+      lastDraw = millis();
+      drawShooter(meteorGame, true);
+    }
+  }
+
+  if (currentScreen == CLOCK && millis() - lastDraw > 200) {
+    lastDraw = millis();
+    drawClock();
+  }
+
+  if (currentScreen == MUSIC && millis() - lastDraw > 100) {
+    lastDraw = millis();
+    drawMusic();
+  }
+
+  // Calendar refresh
+  if (currentScreen == CALENDAR && millis() - lastDraw > 1000) {
+    lastDraw = millis();
+    drawCalendar();
+  }
+
+  // Alarm clock refresh
+  if (currentScreen == ALARM && millis() - lastDraw > 1000) {
+    lastDraw = millis();
+    drawAlarm();
+  }
+
+  // Show alarm/reminder overlays on top of any interface.
+  static unsigned long lastAlertDraw = 0;
+  if ((alarmRinging || reminderDue) && millis() - lastAlertDraw > 250) {
+    lastAlertDraw = millis();
+    if (alarmRinging) drawNotification("ALARM!", "WAKE UP!");
+    else drawNotification("REMINDER", reminderNames[selectedReminder]);
+  }
+
+  // Cat auto-blink
+  if (currentScreen == CAT && !catSleeping && !motionFaceActive &&
+      millis() - lastBlink > 4000) {
+    lastBlink = millis();
+    blinking = true;
+    drawCat();
+    delay(120);
+    blinking = false;
+    drawCat();
+  }
+
+  delay(5);
+}
